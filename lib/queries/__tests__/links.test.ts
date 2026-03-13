@@ -1,13 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { dbMock } = vi.hoisted(() => ({
+const { dbMock, getProfileByIdMock } = vi.hoisted(() => ({
   dbMock: {
     select: vi.fn(),
   },
+  getProfileByIdMock: vi.fn(),
 }));
 
 vi.mock("@/lib/db", () => ({
   db: dbMock,
+}));
+
+vi.mock("@/lib/queries/profiles", () => ({
+  getProfileById: getProfileByIdMock,
 }));
 
 import {
@@ -36,11 +41,13 @@ function makeLimitChain<T>(rows: T[]) {
 
 describe("links queries", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
   });
 
   describe("getProfileLinks", () => {
     it("returns links ordered by position", async () => {
+      getProfileByIdMock.mockResolvedValueOnce({ id: "profile-1", userId: "user-1", slug: "alpha" });
+
       const links = [
         {
           id: "link-1",
@@ -75,8 +82,19 @@ describe("links queries", () => {
 
       const result = await getProfileLinks("profile-1", "user-1");
 
+      expect(getProfileByIdMock).toHaveBeenCalledWith("profile-1", "user-1");
       expect(selectChain.orderBy).toHaveBeenCalledTimes(1);
       expect(result).toEqual(links);
+    });
+
+    it("returns empty list when profile ownership check fails", async () => {
+      getProfileByIdMock.mockResolvedValueOnce(null);
+
+      const result = await getProfileLinks("profile-1", "user-1");
+
+      expect(getProfileByIdMock).toHaveBeenCalledWith("profile-1", "user-1");
+      expect(dbMock.select).not.toHaveBeenCalled();
+      expect(result).toEqual([]);
     });
   });
 

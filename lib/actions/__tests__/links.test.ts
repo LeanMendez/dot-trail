@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { dbMock, getCurrentUserIdMock, getProfileByIdMock } = vi.hoisted(() => ({
+const { dbMock, getCurrentUserIdMock, getProfileByIdMock, getLinkByIdMock } = vi.hoisted(() => ({
   dbMock: {
     select: vi.fn(),
     insert: vi.fn(),
@@ -9,6 +9,7 @@ const { dbMock, getCurrentUserIdMock, getProfileByIdMock } = vi.hoisted(() => ({
   },
   getCurrentUserIdMock: vi.fn(),
   getProfileByIdMock: vi.fn(),
+  getLinkByIdMock: vi.fn(),
 }));
 
 vi.mock("@/lib/db", () => ({
@@ -21,6 +22,10 @@ vi.mock("@/lib/auth/dal", () => ({
 
 vi.mock("@/lib/queries/profiles", () => ({
   getProfileById: getProfileByIdMock,
+}));
+
+vi.mock("@/lib/queries/links", () => ({
+  getLinkById: getLinkByIdMock,
 }));
 
 import { revalidatePath } from "next/cache";
@@ -44,7 +49,7 @@ function makeFormData(values: Record<string, string>) {
 
 describe("links actions", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
   });
 
   describe("createLink", () => {
@@ -120,6 +125,12 @@ describe("links actions", () => {
   describe("updateLink", () => {
     it("updates a link successfully", async () => {
       getCurrentUserIdMock.mockResolvedValueOnce("user-1");
+      getLinkByIdMock.mockResolvedValueOnce({
+        id: "link-1",
+        profileId: "profile-1",
+        title: "Original",
+        url: "https://example.com/original",
+      });
 
       const updatedLink = {
         id: "link-1",
@@ -153,11 +164,50 @@ describe("links actions", () => {
       expect(setMock).toHaveBeenCalled();
       expect(result).toEqual({ success: true, data: updatedLink });
     });
+
+    it("fails when link is not owned by current user", async () => {
+      getCurrentUserIdMock.mockResolvedValueOnce("user-1");
+      getLinkByIdMock.mockResolvedValueOnce(null);
+
+      const returningMock = vi.fn().mockResolvedValueOnce([
+        {
+          id: "link-1",
+          profileId: "profile-1",
+          title: "Updated",
+          url: "https://example.com/updated",
+        },
+      ]);
+      const whereMock = vi.fn(() => ({ returning: returningMock }));
+      const setMock = vi.fn(() => ({ where: whereMock }));
+      dbMock.update.mockReturnValueOnce({ set: setMock });
+
+      const result = await updateLink(
+        makeFormData({
+          id: "link-1",
+          profileId: "profile-1",
+          title: "Updated",
+          url: "https://example.com/updated",
+        }),
+      );
+
+      expect(result.success).toBe(false);
+      if (result.success) {
+        throw new Error("Expected updateLink to fail for non-owned link");
+      }
+      expect(result.error.toLowerCase()).toContain("not");
+      expect(dbMock.update).not.toHaveBeenCalled();
+    });
   });
 
   describe("deleteLink", () => {
     it("deletes a link successfully", async () => {
       getCurrentUserIdMock.mockResolvedValueOnce("user-1");
+      getLinkByIdMock.mockResolvedValueOnce({
+        id: "link-1",
+        profileId: "profile-1",
+        title: "To delete",
+        url: "https://example.com/delete",
+      });
 
       const whereMock = vi.fn().mockResolvedValueOnce(undefined);
       dbMock.delete.mockReturnValueOnce({ where: whereMock });
@@ -168,11 +218,29 @@ describe("links actions", () => {
       expect(whereMock).toHaveBeenCalledTimes(1);
       expect(result).toEqual({ success: true, data: { id: "link-1" } });
     });
+
+    it("fails when link is not owned by current user", async () => {
+      getCurrentUserIdMock.mockResolvedValueOnce("user-1");
+      getLinkByIdMock.mockResolvedValueOnce(null);
+
+      const whereMock = vi.fn().mockResolvedValueOnce(undefined);
+      dbMock.delete.mockReturnValueOnce({ where: whereMock });
+
+      const result = await deleteLink("link-1");
+
+      expect(result.success).toBe(false);
+      if (result.success) {
+        throw new Error("Expected deleteLink to fail for non-owned link");
+      }
+      expect(result.error.toLowerCase()).toContain("not");
+      expect(dbMock.delete).not.toHaveBeenCalled();
+    });
   });
 
   describe("reorderLinks", () => {
     it("updates link positions to the provided sequence", async () => {
       getCurrentUserIdMock.mockResolvedValueOnce("user-1");
+      getProfileByIdMock.mockResolvedValueOnce({ id: "profile-1", userId: "user-1", slug: "alpha" });
 
       const whereMock = vi.fn().mockResolvedValue(undefined);
       const setMock = vi.fn(() => ({ where: whereMock }));
@@ -186,11 +254,36 @@ describe("links actions", () => {
       expect(setMock).toHaveBeenNthCalledWith(3, { position: 2 });
       expect(result).toEqual({ success: true, data: { profileId: "profile-1" } });
     });
+
+    it("fails when profile ownership check fails", async () => {
+      getCurrentUserIdMock.mockResolvedValueOnce("user-1");
+      getProfileByIdMock.mockResolvedValueOnce(null);
+
+      const whereMock = vi.fn().mockResolvedValue(undefined);
+      const setMock = vi.fn(() => ({ where: whereMock }));
+      dbMock.update.mockReturnValue({ set: setMock });
+
+      const result = await reorderLinks("profile-1", ["link-3", "link-1", "link-2"]);
+
+      expect(result.success).toBe(false);
+      if (result.success) {
+        throw new Error("Expected reorderLinks to fail for inaccessible profile");
+      }
+      expect(result.error.toLowerCase()).toContain("profile");
+      expect(dbMock.update).not.toHaveBeenCalled();
+    });
   });
 
   describe("toggleLinkPublished", () => {
     it("toggles the published value", async () => {
       getCurrentUserIdMock.mockResolvedValueOnce("user-1");
+      getLinkByIdMock.mockResolvedValueOnce({
+        id: "link-1",
+        profileId: "profile-1",
+        title: "Toggle",
+        url: "https://example.com/toggle",
+        published: false,
+      });
 
       const selectChain = {
         from: vi.fn(() => ({
@@ -239,6 +332,62 @@ describe("links actions", () => {
 
       expect(setMock).toHaveBeenCalledWith({ published: true });
       expect(result).toEqual({ success: true, data: updatedLink });
+    });
+
+    it("fails when link is not owned by current user", async () => {
+      getCurrentUserIdMock.mockResolvedValueOnce("user-1");
+      getLinkByIdMock.mockResolvedValueOnce(null);
+
+      const selectChain = {
+        from: vi.fn(() => ({
+          where: vi.fn(() => ({
+            limit: vi.fn().mockResolvedValue([
+              {
+                id: "link-1",
+                profileId: "profile-1",
+                title: "Toggle",
+                url: "https://example.com/toggle",
+                icon: null,
+                position: 0,
+                published: false,
+                startsAt: null,
+                endsAt: null,
+                createdAt: new Date("2026-03-01T00:00:00.000Z"),
+                updatedAt: new Date("2026-03-01T00:00:00.000Z"),
+              },
+            ]),
+          })),
+        })),
+      };
+      dbMock.select.mockReturnValueOnce(selectChain);
+
+      const returningMock = vi.fn().mockResolvedValueOnce([
+        {
+          id: "link-1",
+          profileId: "profile-1",
+          title: "Toggle",
+          url: "https://example.com/toggle",
+          icon: null,
+          position: 0,
+          published: true,
+          startsAt: null,
+          endsAt: null,
+          createdAt: new Date("2026-03-01T00:00:00.000Z"),
+          updatedAt: new Date("2026-03-12T00:00:00.000Z"),
+        },
+      ]);
+      const whereMock = vi.fn(() => ({ returning: returningMock }));
+      const setMock = vi.fn(() => ({ where: whereMock }));
+      dbMock.update.mockReturnValueOnce({ set: setMock });
+
+      const result = await toggleLinkPublished("link-1");
+
+      expect(result.success).toBe(false);
+      if (result.success) {
+        throw new Error("Expected toggleLinkPublished to fail for non-owned link");
+      }
+      expect(result.error.toLowerCase()).toContain("not");
+      expect(dbMock.update).not.toHaveBeenCalled();
     });
   });
 });

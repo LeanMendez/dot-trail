@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentUserId } from "@/lib/auth/dal";
 import { db } from "@/lib/db";
 import { links } from "@/lib/db/schema";
+import { getLinkById } from "@/lib/queries/links";
 import { getProfileById } from "@/lib/queries/profiles";
 import { type ActionResult } from "@/lib/validators/common";
 
@@ -105,13 +106,19 @@ export async function createLink(formData: FormData): Promise<ActionResult<typeo
 
 export async function updateLink(formData: FormData): Promise<ActionResult<typeof links.$inferSelect>> {
   try {
-    await getCurrentUserId();
+    const userId = await getCurrentUserId();
 
     const id = getOptionalText(formData.get("id"));
     const profileId = getOptionalText(formData.get("profileId"));
 
     if (!id || !profileId) {
       return { success: false, error: "Link id and profile id are required." };
+    }
+
+    const existingLink = await getLinkById(id, userId);
+
+    if (!existingLink) {
+      return { success: false, error: "Link not found or not accessible." };
     }
 
     const startsAt = parseDate(formData.get("startsAt"));
@@ -153,7 +160,13 @@ export async function updateLink(formData: FormData): Promise<ActionResult<typeo
 
 export async function deleteLink(linkId: string): Promise<ActionResult<{ id: string }>> {
   try {
-    await getCurrentUserId();
+    const userId = await getCurrentUserId();
+
+    const existingLink = await getLinkById(linkId, userId);
+
+    if (!existingLink) {
+      return { success: false, error: "Link not found or not accessible." };
+    }
 
     await db.delete(links).where(eq(links.id, linkId));
 
@@ -167,10 +180,16 @@ export async function deleteLink(linkId: string): Promise<ActionResult<{ id: str
 
 export async function reorderLinks(profileId: string, linkIds: string[]): Promise<ActionResult<{ profileId: string }>> {
   try {
-    await getCurrentUserId();
+    const userId = await getCurrentUserId();
 
     if (!profileId || linkIds.length === 0) {
       return { success: false, error: "Profile id and link ids are required." };
+    }
+
+    const profile = await getProfileById(profileId, userId);
+
+    if (!profile) {
+      return { success: false, error: "Profile not found or not accessible." };
     }
 
     for (const [position, linkId] of linkIds.entries()) {
@@ -191,7 +210,13 @@ export async function reorderLinks(profileId: string, linkIds: string[]): Promis
 
 export async function toggleLinkPublished(linkId: string): Promise<ActionResult<typeof links.$inferSelect>> {
   try {
-    await getCurrentUserId();
+    const userId = await getCurrentUserId();
+
+    const accessibleLink = await getLinkById(linkId, userId);
+
+    if (!accessibleLink) {
+      return { success: false, error: "Link not found or not accessible." };
+    }
 
     const [existingLink] = await db.select().from(links).where(eq(links.id, linkId)).limit(1);
 

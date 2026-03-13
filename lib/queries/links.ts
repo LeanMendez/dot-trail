@@ -4,7 +4,12 @@ import { links } from "@/lib/db/schema";
 import { getProfileById } from "@/lib/queries/profiles";
 
 export async function getProfileLinks(profileId: string, userId: string) {
-  void userId;
+  const profile = await getProfileById(profileId, userId);
+
+  if (!profile) {
+    return [];
+  }
+
   return db.select().from(links).where(eq(links.profileId, profileId)).orderBy(asc(links.position));
 }
 
