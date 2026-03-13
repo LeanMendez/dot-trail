@@ -139,6 +139,54 @@ describe("profiles actions", () => {
       expect(isSlugAvailableMock).not.toHaveBeenCalled();
       expect(dbMock.update).not.toHaveBeenCalled();
     });
+
+    it("parses website field from form data into socialLinks", async () => {
+      getCurrentUserIdMock.mockResolvedValueOnce("user-1");
+
+      const existingProfile = {
+        id: "0f91a0dd-d106-4af4-b165-2958e2c4fc00",
+        userId: "user-1",
+        slug: "my-profile",
+        title: "My Profile",
+        bio: null,
+        avatarUrl: null,
+        themeId: "default",
+        published: false,
+        socialLinks: {},
+        seoTitle: null,
+        seoDescription: null,
+        createdAt: new Date("2026-01-01T00:00:00.000Z"),
+        updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+      };
+
+      getProfileByIdMock.mockResolvedValueOnce(existingProfile);
+      isSlugAvailableMock.mockResolvedValueOnce(true);
+
+      const updatedProfile = {
+        ...existingProfile,
+        socialLinks: { website: "https://mysite.com" },
+      };
+      const returningMock = vi.fn().mockResolvedValueOnce([updatedProfile]);
+      const whereMock = vi.fn(() => ({ returning: returningMock }));
+      const setMock = vi.fn(() => ({ where: whereMock }));
+      dbMock.update.mockReturnValueOnce({ set: setMock });
+
+      const result = await updateProfile(
+        makeFormData({
+          id: "0f91a0dd-d106-4af4-b165-2958e2c4fc00",
+          slug: "my-profile",
+          title: "My Profile",
+          website: "https://mysite.com",
+        }),
+      );
+
+      expect(result.success).toBe(true);
+      expect(setMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          socialLinks: expect.objectContaining({ website: "https://mysite.com" }),
+        }),
+      );
+    });
   });
 
   describe("toggleProfilePublished", () => {

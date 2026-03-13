@@ -35,7 +35,7 @@ function normalizeOptionalText(value: FormDataEntryValue | null): string | undef
 
 function parseSocialLinks(formData: FormData): Record<string, string> {
   const linksMap: Record<string, string> = {};
-  const socialFields = ["twitter", "instagram", "youtube"] as const;
+  const socialFields = ["twitter", "instagram", "youtube", "website"] as const;
 
   for (const field of socialFields) {
     const value = normalizeOptionalText(formData.get(field));
