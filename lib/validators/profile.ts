@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { THEME_IDS } from "@/lib/themes/presets";
 import { RESERVED_SLUGS } from "@/lib/validators/common";
 
 const slugSchema = z
@@ -9,11 +10,13 @@ const slugSchema = z
   .regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/, "Slug must use lowercase letters, numbers, and hyphens")
   .refine((value) => !RESERVED_SLUGS.has(value), "This slug is reserved");
 
+const themeIdSchema = z.enum(THEME_IDS);
+
 export const createProfileSchema = z.object({
   slug: slugSchema,
   title: z.string().trim().min(1, "Title is required").max(100),
   bio: z.string().trim().max(300).optional(),
-  themeId: z.string().trim().max(50).default("default"),
+  themeId: themeIdSchema.default("default"),
 });
 
 export const updateProfileSchema = z.object({
@@ -21,7 +24,7 @@ export const updateProfileSchema = z.object({
   slug: slugSchema.optional(),
   title: z.string().trim().min(1).max(100).optional(),
   bio: z.string().trim().max(300).optional(),
-  themeId: z.string().trim().max(50).optional(),
+  themeId: themeIdSchema.optional(),
   published: z.boolean().optional(),
   seoTitle: z.string().trim().max(60).optional(),
   seoDescription: z.string().trim().max(160).optional(),

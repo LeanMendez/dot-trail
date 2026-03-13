@@ -10,15 +10,25 @@ describe("profile validators", () => {
       slug: "my-profile",
       title: "My Profile",
       bio: "A short bio",
-      themeId: "clean",
+      themeId: "sunset",
     });
 
     expect(result).toMatchObject({
       slug: "my-profile",
       title: "My Profile",
       bio: "A short bio",
+      themeId: "sunset",
+    });
+  });
+
+  it("rejects unsupported theme ids", () => {
+    const parsed = createProfileSchema.safeParse({
+      slug: "my-profile",
+      title: "My Profile",
       themeId: "clean",
     });
+
+    expect(parsed.success).toBe(false);
   });
 
   it("rejects invalid slug formats", () => {
@@ -55,6 +65,22 @@ describe("profile validators", () => {
 
     if (!parsed.success) {
       expect(parsed.error.flatten().fieldErrors.socialLinks).toBeDefined();
+    }
+  });
+
+  it("accepts valid social links including website", () => {
+    const parsed = updateProfileSchema.safeParse({
+      id: "2eebf8ac-7e43-4e52-9f20-74c2574cbf69",
+      socialLinks: {
+        twitter: "https://x.com/handle",
+        website: "https://mysite.com",
+      },
+    });
+
+    expect(parsed.success).toBe(true);
+
+    if (parsed.success) {
+      expect(parsed.data.socialLinks?.website).toBe("https://mysite.com");
     }
   });
 });

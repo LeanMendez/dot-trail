@@ -2,8 +2,10 @@
 
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { checkSlugAvailability } from "@/lib/actions/profiles";
+import { cn } from "@/lib/utils";
 import { type ActionResult } from "@/lib/validators/common";
 import { type Profile } from "@/lib/db/schema/profiles";
+import { THEME_PRESETS } from "@/lib/themes/presets";
 
 type SlugState = {
   status: "idle" | "checking" | "available" | "unavailable";
@@ -27,6 +29,15 @@ export function ProfileForm({ mode, action, profile }: ProfileFormProps) {
   const [state, formAction, pending] = useActionState(action, emptyActionState);
   const [slug, setSlug] = useState(profile?.slug ?? "");
   const [slugState, setSlugState] = useState<SlugState>({ status: "idle" });
+  const [selectedThemeId, setSelectedThemeId] = useState(() => {
+    const profileThemeId = profile?.themeId;
+
+    if (profileThemeId && THEME_PRESETS.some((theme) => theme.id === profileThemeId)) {
+      return profileThemeId;
+    }
+
+    return "default";
+  });
 
   const isEditingSlug = useMemo(() => {
     if (!profile) {
@@ -170,16 +181,68 @@ export function ProfileForm({ mode, action, profile }: ProfileFormProps) {
           />
         </div>
         <div className="space-y-2">
-          <label className="text-sm font-medium text-slate-800" htmlFor="themeId">
-            Theme ID
+          <label className="text-sm font-medium text-slate-800" htmlFor="website">
+            Website URL
           </label>
           <input
-            id="themeId"
-            name="themeId"
-            defaultValue={profile?.themeId ?? "default"}
+            id="website"
+            name="website"
+            defaultValue={profile?.socialLinks?.website ?? ""}
             className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+            placeholder="https://your-site.com"
           />
         </div>
+      </div>
+
+      <div className="space-y-2">
+        <label className="text-sm font-medium text-slate-800">Theme</label>
+        <input type="hidden" name="themeId" value={selectedThemeId} />
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {THEME_PRESETS.map((theme) => {
+            const isSelected = selectedThemeId === theme.id;
+
+            return (
+              <button
+                key={theme.id}
+                type="button"
+                onClick={() => {
+                  setSelectedThemeId(theme.id);
+                }}
+                className={cn(
+                  "rounded-xl border p-3 text-left transition",
+                  isSelected
+                    ? "border-blue-500 ring-2 ring-blue-100"
+                    : "border-slate-200 hover:border-slate-300 hover:bg-slate-50",
+                )}
+              >
+                <div
+                  className="mb-3 rounded-md border p-2"
+                  style={{
+                    borderColor: theme.variables["--border"],
+                    backgroundColor: theme.variables["--background"],
+                  }}
+                >
+                  <div
+                    className="mb-2 h-2 w-16 rounded"
+                    style={{ backgroundColor: theme.variables["--foreground"] }}
+                  />
+                  <div className="mb-2 h-2 w-24 rounded" style={{ backgroundColor: theme.variables["--muted"] }} />
+                  <div
+                    className="h-6 w-full rounded"
+                    style={{
+                      backgroundColor: theme.variables["--primary"],
+                      color: theme.variables["--primary-foreground"],
+                    }}
+                  />
+                </div>
+                <p className="text-sm font-medium text-slate-900">{theme.label}</p>
+                <p className="text-xs text-slate-500">{theme.description}</p>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-xs text-slate-500">The selected preset will style your public profile page.</p>
       </div>
 
       {mode === "edit" ? (
