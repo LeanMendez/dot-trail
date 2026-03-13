@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AvatarUpload } from "@/components/dashboard/avatar-upload";
 import { ProfileForm } from "@/components/dashboard/profile-form";
+import { SocialLinksInline } from "@/components/social/social-links-inline";
 import {
   deleteProfileAndRedirect,
   toggleProfilePublished,
@@ -84,6 +85,20 @@ export default async function ProfileDetailPage({ params }: ProfilePageProps) {
 
         <div className="space-y-4">
           <AvatarUpload profileId={profile.id} currentAvatarUrl={profile.avatarUrl} />
+
+          <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+            <p className="text-sm font-medium text-slate-900">Connected social links</p>
+            <p className="mt-1 text-sm text-slate-600">Preview of social icons shown on your public profile.</p>
+            <SocialLinksInline
+              socialLinks={profile.socialLinks ?? {}}
+              className="mt-4 justify-start gap-2"
+              itemClassName="h-7 w-7 border-slate-300 bg-slate-50 text-slate-600 hover:border-slate-400 hover:text-slate-800"
+              iconClassName="h-3.5 w-3.5"
+            />
+            {Object.keys(profile.socialLinks ?? {}).length === 0 ? (
+              <p className="mt-3 text-xs text-slate-500">No social links connected yet.</p>
+            ) : null}
+          </div>
 
           <form action={togglePublishedAction} className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <p className="text-sm font-medium text-slate-900">Publication status</p>

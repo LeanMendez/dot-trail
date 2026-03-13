@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SocialLinksInline } from "@/components/social/social-links-inline";
 import { getCurrentUserId } from "@/lib/auth/dal";
 import { getUserProfiles } from "@/lib/queries/profiles";
 
@@ -55,6 +56,13 @@ export default async function ProfilesPage() {
               <p className="mt-3 text-sm text-slate-500">
                 {profile.linkCount} link{profile.linkCount === 1 ? "" : "s"}
               </p>
+
+              <SocialLinksInline
+                socialLinks={profile.socialLinks ?? {}}
+                className="mt-3 justify-start gap-2"
+                itemClassName="h-7 w-7 border-slate-300 bg-slate-50 text-slate-600 hover:border-slate-400 hover:text-slate-800"
+                iconClassName="h-3.5 w-3.5"
+              />
 
               <div className="mt-4 flex gap-2">
                 <Link
