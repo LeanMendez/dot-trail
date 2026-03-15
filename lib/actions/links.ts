@@ -1,6 +1,6 @@
 "use server";
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getCurrentUserId } from "@/lib/auth/dal";
 import { db } from "@/lib/db";
@@ -40,6 +40,24 @@ function parsePublished(value: FormDataEntryValue | null): boolean | undefined {
   return value === "true" || value === "on";
 }
 
+function parseSafeUrl(value: string | undefined): string | null | undefined {
+  if (!value) {
+    return undefined;
+  }
+
+  try {
+    const parsed = new URL(value);
+
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return null;
+    }
+
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 export async function createLink(formData: FormData): Promise<ActionResult<typeof links.$inferSelect>> {
   try {
     const userId = await getCurrentUserId();
@@ -49,9 +67,14 @@ export async function createLink(formData: FormData): Promise<ActionResult<typeo
     const icon = getOptionalText(formData.get("icon"));
     const startsAt = parseDate(formData.get("startsAt"));
     const endsAt = parseDate(formData.get("endsAt"));
+    const safeUrl = parseSafeUrl(url);
 
     if (!profileId || !title || !url) {
       return { success: false, error: "Profile, title, and URL are required." };
+    }
+
+    if (typeof safeUrl !== "string") {
+      return { success: false, error: "URL must be a valid http(s) URL." };
     }
 
     const profile = await getProfileById(profileId, userId);
@@ -71,7 +94,7 @@ export async function createLink(formData: FormData): Promise<ActionResult<typeo
     const lastPositionRows = await db
       .select({ position: links.position })
       .from(links)
-      .where(eq(links.profileId, profileId))
+      .where(and(eq(links.profileId, profileId), isNull(links.deletedAt)))
       .orderBy(desc(links.position));
 
     const nextPosition = (lastPositionRows[0]?.position ?? -1) + 1;
@@ -81,7 +104,7 @@ export async function createLink(formData: FormData): Promise<ActionResult<typeo
       .values({
         profileId,
         title,
-        url,
+        url: safeUrl,
         icon,
         published: parsePublished(formData.get("published")) ?? true,
         startsAt: startsAt ?? null,
@@ -123,6 +146,8 @@ export async function updateLink(formData: FormData): Promise<ActionResult<typeo
 
     const startsAt = parseDate(formData.get("startsAt"));
     const endsAt = parseDate(formData.get("endsAt"));
+    const nextUrl = getOptionalText(formData.get("url"));
+    const safeUrl = parseSafeUrl(nextUrl);
 
     if (startsAt === null || endsAt === null) {
       return { success: false, error: "Schedule dates are invalid." };
@@ -132,17 +157,23 @@ export async function updateLink(formData: FormData): Promise<ActionResult<typeo
       return { success: false, error: "startsAt must be before endsAt." };
     }
 
+    if (safeUrl === null) {
+      return { success: false, error: "URL must be a valid http(s) URL." };
+    }
+
+    const profile = await getProfileById(profileId, userId);
+
     const [updatedLink] = await db
       .update(links)
       .set({
         title: getOptionalText(formData.get("title")),
-        url: getOptionalText(formData.get("url")),
+        url: safeUrl,
         icon: getOptionalText(formData.get("icon")),
         published: parsePublished(formData.get("published")),
         startsAt: startsAt ?? null,
         endsAt: endsAt ?? null,
       })
-      .where(and(eq(links.id, id), eq(links.profileId, profileId)))
+      .where(and(eq(links.id, id), eq(links.profileId, profileId), isNull(links.deletedAt)))
       .returning();
 
     if (!updatedLink) {
@@ -151,6 +182,9 @@ export async function updateLink(formData: FormData): Promise<ActionResult<typeo
 
     revalidatePath(`/dashboard/profiles/${profileId}`);
     revalidatePath(`/dashboard/profiles/${profileId}/links`);
+    if (profile) {
+      revalidatePath(`/${profile.slug}`);
+    }
 
     return { success: true, data: updatedLink };
   } catch {
@@ -168,9 +202,19 @@ export async function deleteLink(linkId: string): Promise<ActionResult<{ id: str
       return { success: false, error: "Link not found or not accessible." };
     }
 
-    await db.delete(links).where(eq(links.id, linkId));
+    const profile = await getProfileById(existingLink.profileId, userId);
+
+    await db
+      .update(links)
+      .set({ deletedAt: new Date() })
+      .where(and(eq(links.id, linkId), isNull(links.deletedAt)));
 
     revalidatePath("/dashboard/profiles");
+    revalidatePath(`/dashboard/profiles/${existingLink.profileId}`);
+    revalidatePath(`/dashboard/profiles/${existingLink.profileId}/links`);
+    if (profile) {
+      revalidatePath(`/${profile.slug}`);
+    }
 
     return { success: true, data: { id: linkId } };
   } catch {
@@ -196,11 +240,12 @@ export async function reorderLinks(profileId: string, linkIds: string[]): Promis
       await db
         .update(links)
         .set({ position })
-        .where(and(eq(links.id, linkId), eq(links.profileId, profileId)));
+        .where(and(eq(links.id, linkId), eq(links.profileId, profileId), isNull(links.deletedAt)));
     }
 
     revalidatePath(`/dashboard/profiles/${profileId}`);
     revalidatePath(`/dashboard/profiles/${profileId}/links`);
+    revalidatePath(`/${profile.slug}`);
 
     return { success: true, data: { profileId } };
   } catch {
@@ -218,16 +263,22 @@ export async function toggleLinkPublished(linkId: string): Promise<ActionResult<
       return { success: false, error: "Link not found or not accessible." };
     }
 
-    const [existingLink] = await db.select().from(links).where(eq(links.id, linkId)).limit(1);
+    const [existingLink] = await db
+      .select()
+      .from(links)
+      .where(and(eq(links.id, linkId), isNull(links.deletedAt)))
+      .limit(1);
 
     if (!existingLink) {
       return { success: false, error: "Link not found." };
     }
 
+    const profile = await getProfileById(existingLink.profileId, userId);
+
     const [updatedLink] = await db
       .update(links)
       .set({ published: !existingLink.published })
-      .where(eq(links.id, linkId))
+      .where(and(eq(links.id, linkId), isNull(links.deletedAt)))
       .returning();
 
     if (!updatedLink) {
@@ -236,6 +287,9 @@ export async function toggleLinkPublished(linkId: string): Promise<ActionResult<
 
     revalidatePath(`/dashboard/profiles/${existingLink.profileId}`);
     revalidatePath(`/dashboard/profiles/${existingLink.profileId}/links`);
+    if (profile) {
+      revalidatePath(`/${profile.slug}`);
+    }
 
     return { success: true, data: updatedLink };
   } catch {

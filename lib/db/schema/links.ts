@@ -24,8 +24,9 @@ export const links = pgTable(
       .notNull()
       .defaultNow()
       .$onUpdate(() => new Date()),
+    deletedAt: timestamp("deletedAt", { mode: "date" }),
   },
-  (link) => [index("link_profile_id_idx").on(link.profileId)],
+  (link) => [index("link_profile_id_idx").on(link.profileId), index("link_deleted_at_idx").on(link.deletedAt)],
 );
 
 export const linksRelations = relations(links, ({ one }) => ({

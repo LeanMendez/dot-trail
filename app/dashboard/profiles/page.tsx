@@ -9,14 +9,14 @@ export default async function ProfilesPage() {
 
   return (
     <section className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Profiles</h1>
           <p className="mt-1 text-sm text-slate-600">Manage your public trails and profile slugs.</p>
         </div>
         <Link
           href="/dashboard/profiles/new"
-          className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          className="inline-flex min-h-11 items-center justify-center rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
         >
           New profile
         </Link>
@@ -28,7 +28,7 @@ export default async function ProfilesPage() {
           <p className="mt-2 text-sm text-slate-600">Create your first trail to publish your creator links.</p>
           <Link
             href="/dashboard/profiles/new"
-            className="mt-4 inline-block rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            className="mt-4 inline-flex min-h-11 items-center rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
           >
             Create first profile
           </Link>
@@ -64,10 +64,10 @@ export default async function ProfilesPage() {
                 iconClassName="h-3.5 w-3.5"
               />
 
-              <div className="mt-4 flex gap-2">
+              <div className="mt-4 flex flex-wrap gap-2">
                 <Link
                   href={`/dashboard/profiles/${profile.id}`}
-                  className="rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                  className="inline-flex min-h-10 items-center rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
                 >
                   Edit
                 </Link>
@@ -75,7 +75,7 @@ export default async function ProfilesPage() {
                   href={`/${profile.slug}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                  className="inline-flex min-h-10 items-center rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
                 >
                   Open
                 </a>

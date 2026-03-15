@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { AvatarUpload } from "@/components/dashboard/avatar-upload";
 import { ProfileForm } from "@/components/dashboard/profile-form";
 import { SocialLinksInline } from "@/components/social/social-links-inline";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   deleteProfileAndRedirect,
   toggleProfilePublished,
@@ -48,32 +49,40 @@ export default async function ProfileDetailPage({ params }: ProfilePageProps) {
     redirect(`/dashboard/profiles/${profile.id}`);
   }
 
+  const deleteFormId = `delete-profile-${profile.id}`;
+
   return (
     <section className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Edit profile</h1>
           <p className="mt-1 text-sm text-slate-600">Adjust your profile details and publication settings.</p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <Link
             href={`/dashboard/profiles/${profile.id}/links`}
-            className="rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+            className="inline-flex min-h-11 items-center rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
           >
             Manage links
+          </Link>
+          <Link
+            href={`/dashboard/profiles/${profile.id}/analytics`}
+            className="inline-flex min-h-11 items-center rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+          >
+            Analytics
           </Link>
           <a
             href={`/${profile.slug}`}
             target="_blank"
             rel="noreferrer"
-            className="rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+            className="inline-flex min-h-11 items-center rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
           >
             View public page
           </a>
           <Link
             href="/dashboard/profiles"
-            className="rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+            className="inline-flex min-h-11 items-center rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
           >
             Back
           </Link>
@@ -107,22 +116,28 @@ export default async function ProfileDetailPage({ params }: ProfilePageProps) {
             </p>
             <button
               type="submit"
-              className="mt-4 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+              className="mt-4 inline-flex min-h-11 items-center rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
             >
               {profile.published ? "Move to draft" : "Publish profile"}
             </button>
           </form>
 
-          <form action={deleteAction} className="rounded-xl border border-rose-200 bg-rose-50 p-6">
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-6">
             <p className="text-sm font-medium text-rose-900">Danger zone</p>
-            <p className="mt-1 text-sm text-rose-700">Delete this profile permanently, including links and analytics.</p>
-            <button
-              type="submit"
-              className="mt-4 rounded-md bg-rose-600 px-3 py-2 text-sm font-medium text-white hover:bg-rose-700"
-            >
-              Delete profile
-            </button>
-          </form>
+            <p className="mt-1 text-sm text-rose-700">
+              Delete this profile and remove it from your dashboard and public pages.
+            </p>
+            <form id={deleteFormId} action={deleteAction} className="hidden" />
+            <ConfirmDialog
+              formId={deleteFormId}
+              triggerLabel="Delete profile"
+              title="Delete profile?"
+              description="This will delete the profile and its links. This action cannot be undone from your account."
+              confirmLabel="Yes, delete"
+              variant="danger"
+              className="mt-4 inline-flex min-h-11 items-center rounded-md bg-rose-600 px-3 py-2 text-sm font-medium text-white hover:bg-rose-700"
+            />
+          </div>
         </div>
       </div>
     </section>

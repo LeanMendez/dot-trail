@@ -12,6 +12,7 @@ vi.mock("@/lib/db", () => ({
 
 import {
   getProfileById,
+  getProfileBySlugRaw,
   getUserProfiles,
   isSlugAvailable,
 } from "@/lib/queries/profiles";
@@ -69,6 +70,43 @@ describe("profiles queries", () => {
       dbMock.select.mockReturnValueOnce(makeSelectLimitChain([]));
 
       const result = await getProfileById("missing-id", "user-1");
+
+      expect(result).toBeNull();
+    });
+  });
+
+  describe("getProfileBySlugRaw", () => {
+    it("returns profile even when unpublished", async () => {
+      dbMock.select.mockReturnValueOnce(
+        makeSelectLimitChain([
+          {
+            id: "profile-1",
+            userId: "user-1",
+            slug: "alpha",
+            title: "Alpha",
+            bio: null,
+            avatarUrl: null,
+            themeId: "default",
+            published: false,
+            socialLinks: {},
+            seoTitle: null,
+            seoDescription: null,
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
+            updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+          },
+        ]),
+      );
+
+      const result = await getProfileBySlugRaw("alpha");
+
+      expect(result?.slug).toBe("alpha");
+      expect(result?.published).toBe(false);
+    });
+
+    it("returns null when slug is not found", async () => {
+      dbMock.select.mockReturnValueOnce(makeSelectLimitChain([]));
+
+      const result = await getProfileBySlugRaw("missing");
 
       expect(result).toBeNull();
     });

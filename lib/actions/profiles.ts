@@ -188,7 +188,10 @@ export async function deleteProfile(profileId: string): Promise<ActionResult<{ i
       return { success: false, error: "Profile not found." };
     }
 
-    await db.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.userId, userId)));
+    await db
+      .update(profiles)
+      .set({ deletedAt: new Date(), published: false })
+      .where(and(eq(profiles.id, profileId), eq(profiles.userId, userId)));
 
     revalidatePath("/dashboard/profiles");
     revalidatePath(`/${existingProfile.slug}`);

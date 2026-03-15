@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { THEME_IDS } from "@/lib/themes/presets";
 import { buildThemeStyle } from "@/lib/themes/style";
 
 describe("buildThemeStyle", () => {
@@ -14,5 +15,21 @@ describe("buildThemeStyle", () => {
 
     expect(style["--background" as keyof typeof style]).toBe("#f8f8f6");
     expect(style["--primary" as keyof typeof style]).toBe("#18181b");
+  });
+
+  it("includes all required theme variables for each preset", () => {
+    for (const themeId of THEME_IDS) {
+      const style = buildThemeStyle(themeId);
+
+      expect(style["--background" as keyof typeof style]).toBeTruthy();
+      expect(style["--foreground" as keyof typeof style]).toBeTruthy();
+      expect(style["--muted" as keyof typeof style]).toBeTruthy();
+      expect(style["--muted-foreground" as keyof typeof style]).toBeTruthy();
+      expect(style["--border" as keyof typeof style]).toBeTruthy();
+      expect(style["--card" as keyof typeof style]).toBeTruthy();
+      expect(style["--card-foreground" as keyof typeof style]).toBeTruthy();
+      expect(style["--primary" as keyof typeof style]).toBeTruthy();
+      expect(style["--primary-foreground" as keyof typeof style]).toBeTruthy();
+    }
   });
 });

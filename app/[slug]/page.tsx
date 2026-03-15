@@ -1,9 +1,15 @@
 import { type Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
+import { cache } from "react";
+import { PageViewBeacon } from "@/components/analytics/page-view-beacon";
+import { TrackedLink } from "@/components/analytics/tracked-link";
+import { PreviewBanner } from "@/components/public/preview-banner";
+import { getSession } from "@/lib/auth/dal";
 import { SocialLinksInline } from "@/components/social/social-links-inline";
 import { getActiveLinksForProfile } from "@/lib/queries/links";
-import { getProfileBySlug } from "@/lib/queries/profiles";
+import { getProfileBySlug, getProfileBySlugRaw } from "@/lib/queries/profiles";
+import { getSiteUrl } from "@/lib/seo/site-url";
 import { buildThemeStyle } from "@/lib/themes/style";
 
 type PublicProfilePageProps = {
@@ -12,34 +18,140 @@ type PublicProfilePageProps = {
   }>;
 };
 
+const getPublishedProfileCached = cache(async (slug: string) => getProfileBySlug(slug));
+const getProfileBySlugRawCached = cache(async (slug: string) => getProfileBySlugRaw(slug));
+
+function getPublicLinkHref(value: string): string {
+  try {
+    const parsed = new URL(value);
+
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+
+    return "#";
+  } catch {
+    return "#";
+  }
+}
+
+function serializeJsonLd(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
 export async function generateMetadata({ params }: PublicProfilePageProps): Promise<Metadata> {
   const { slug } = await params;
-  const profile = await getProfileBySlug(slug);
+  const publishedProfile = await getPublishedProfileCached(slug);
 
-  if (!profile) {
+  if (publishedProfile) {
+    return {
+      title: publishedProfile.seoTitle ?? `${publishedProfile.title} | Dot-Trail`,
+      description:
+        publishedProfile.seoDescription ??
+        publishedProfile.bio ??
+        "Creator profile powered by Dot-Trail.",
+      alternates: {
+        canonical: `/${publishedProfile.slug}`,
+      },
+      openGraph: {
+        title: publishedProfile.seoTitle ?? `${publishedProfile.title} | Dot-Trail`,
+        description:
+          publishedProfile.seoDescription ??
+          publishedProfile.bio ??
+          "Creator profile powered by Dot-Trail.",
+        type: "profile",
+        url: `/${publishedProfile.slug}`,
+      },
+      twitter: {
+        card: "summary_large_image",
+      },
+    };
+  }
+
+  const rawProfile = await getProfileBySlugRawCached(slug);
+
+  if (!rawProfile) {
     return {
       title: "Profile not found | Dot-Trail",
       description: "The requested profile does not exist or is not published.",
+      robots: {
+        index: false,
+        follow: false,
+      },
+    };
+  }
+
+  const session = await getSession();
+
+  if (session?.user?.id !== rawProfile.userId) {
+    return {
+      title: "Profile not found | Dot-Trail",
+      description: "The requested profile does not exist or is not published.",
+      robots: {
+        index: false,
+        follow: false,
+      },
     };
   }
 
   return {
-    title: profile.seoTitle ?? `${profile.title} | Dot-Trail`,
-    description: profile.seoDescription ?? profile.bio ?? "Creator profile powered by Dot-Trail.",
+    title: rawProfile.seoTitle ?? `${rawProfile.title} | Dot-Trail (Preview)`,
+    description: rawProfile.seoDescription ?? rawProfile.bio ?? "Creator profile preview powered by Dot-Trail.",
+    twitter: {
+      card: "summary_large_image",
+    },
+    robots: {
+      index: false,
+      follow: false,
+    },
   };
 }
 
 export default async function PublicProfilePage({ params }: PublicProfilePageProps) {
   const { slug } = await params;
-  const profile = await getProfileBySlug(slug);
+  const publishedProfile = await getPublishedProfileCached(slug);
+  let isOwnerPreview = false;
+  let profile = publishedProfile;
 
   if (!profile) {
-    notFound();
+    const rawProfile = await getProfileBySlugRawCached(slug);
+
+    if (!rawProfile) {
+      notFound();
+    }
+
+    const session = await getSession();
+
+    if (session?.user?.id !== rawProfile.userId) {
+      notFound();
+    }
+
+    profile = rawProfile;
+    isOwnerPreview = true;
   }
 
   const activeLinks = await getActiveLinksForProfile(profile.id);
   const socialLinks = profile.socialLinks ?? {};
   const themeStyle = buildThemeStyle(profile.themeId);
+  const profileUrl = `${getSiteUrl()}/${profile.slug}`;
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "ProfilePage",
+    url: profileUrl,
+    name: profile.title,
+    description: profile.bio ?? "Creator profile powered by Dot-Trail.",
+    mainEntity: {
+      "@type": "Person",
+      name: profile.title,
+      url: profileUrl,
+      sameAs: Object.values(socialLinks),
+    },
+  };
 
   return (
     <main
@@ -51,6 +163,19 @@ export default async function PublicProfilePage({ params }: PublicProfilePagePro
       className="min-h-screen bg-[var(--background)] px-4 py-10 text-[var(--foreground)] sm:px-6"
     >
       <div className="mx-auto w-full max-w-sm space-y-5">
+        {!isOwnerPreview ? (
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{
+              __html: serializeJsonLd(structuredData),
+            }}
+          />
+        ) : null}
+
+        <PageViewBeacon profileId={profile.id} enabled={!isOwnerPreview} />
+
+        {isOwnerPreview ? <PreviewBanner profileId={profile.id} /> : null}
+
         <header className="overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--card)] shadow-sm">
           <div
             className="h-20 w-full"
@@ -102,9 +227,12 @@ export default async function PublicProfilePage({ params }: PublicProfilePagePro
           ) : (
             <div className="grid gap-3">
               {activeLinks.map((link) => (
-                <a
+                <TrackedLink
                   key={link.id}
-                  href={link.url}
+                  profileId={profile.id}
+                  linkId={link.id}
+                  href={getPublicLinkHref(link.url)}
+                  enabled={!isOwnerPreview}
                   target="_blank"
                   rel="noreferrer"
                   className="group block rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-sm transition hover:-translate-y-0.5 hover:border-[var(--primary)] hover:bg-[var(--muted)] hover:shadow-md"
@@ -115,7 +243,7 @@ export default async function PublicProfilePage({ params }: PublicProfilePagePro
                       ↗
                     </span>
                   </div>
-                </a>
+                </TrackedLink>
               ))}
             </div>
           )}

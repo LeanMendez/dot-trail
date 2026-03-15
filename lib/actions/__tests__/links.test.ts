@@ -5,7 +5,6 @@ const { dbMock, getCurrentUserIdMock, getProfileByIdMock, getLinkByIdMock } = vi
     select: vi.fn(),
     insert: vi.fn(),
     update: vi.fn(),
-    delete: vi.fn(),
   },
   getCurrentUserIdMock: vi.fn(),
   getProfileByIdMock: vi.fn(),
@@ -120,6 +119,21 @@ describe("links actions", () => {
       expect(dbMock.insert).not.toHaveBeenCalled();
       expect(result.success).toBe(false);
     });
+
+    it("rejects unsafe URL schemes", async () => {
+      getCurrentUserIdMock.mockResolvedValueOnce("user-1");
+
+      const result = await createLink(
+        makeFormData({
+          profileId: "profile-1",
+          title: "Docs",
+          url: "javascript:alert('xss')",
+        }),
+      );
+
+      expect(result.success).toBe(false);
+      expect(dbMock.insert).not.toHaveBeenCalled();
+    });
   });
 
   describe("updateLink", () => {
@@ -197,6 +211,28 @@ describe("links actions", () => {
       expect(result.error.toLowerCase()).toContain("not");
       expect(dbMock.update).not.toHaveBeenCalled();
     });
+
+    it("rejects unsafe URL schemes on update", async () => {
+      getCurrentUserIdMock.mockResolvedValueOnce("user-1");
+      getLinkByIdMock.mockResolvedValueOnce({
+        id: "link-1",
+        profileId: "profile-1",
+        title: "Original",
+        url: "https://example.com/original",
+      });
+
+      const result = await updateLink(
+        makeFormData({
+          id: "link-1",
+          profileId: "profile-1",
+          title: "Updated",
+          url: "javascript:alert('xss')",
+        }),
+      );
+
+      expect(result.success).toBe(false);
+      expect(dbMock.update).not.toHaveBeenCalled();
+    });
   });
 
   describe("deleteLink", () => {
@@ -210,11 +246,12 @@ describe("links actions", () => {
       });
 
       const whereMock = vi.fn().mockResolvedValueOnce(undefined);
-      dbMock.delete.mockReturnValueOnce({ where: whereMock });
+      const setMock = vi.fn(() => ({ where: whereMock }));
+      dbMock.update.mockReturnValueOnce({ set: setMock });
 
       const result = await deleteLink("link-1");
 
-      expect(dbMock.delete).toHaveBeenCalledTimes(1);
+      expect(dbMock.update).toHaveBeenCalledTimes(1);
       expect(whereMock).toHaveBeenCalledTimes(1);
       expect(result).toEqual({ success: true, data: { id: "link-1" } });
     });
@@ -224,7 +261,8 @@ describe("links actions", () => {
       getLinkByIdMock.mockResolvedValueOnce(null);
 
       const whereMock = vi.fn().mockResolvedValueOnce(undefined);
-      dbMock.delete.mockReturnValueOnce({ where: whereMock });
+      const setMock = vi.fn(() => ({ where: whereMock }));
+      dbMock.update.mockReturnValueOnce({ set: setMock });
 
       const result = await deleteLink("link-1");
 
@@ -233,7 +271,7 @@ describe("links actions", () => {
         throw new Error("Expected deleteLink to fail for non-owned link");
       }
       expect(result.error.toLowerCase()).toContain("not");
-      expect(dbMock.delete).not.toHaveBeenCalled();
+      expect(dbMock.update).not.toHaveBeenCalled();
     });
   });
 

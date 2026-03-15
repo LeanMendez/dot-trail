@@ -26,8 +26,9 @@ export const profiles = pgTable(
       .notNull()
       .defaultNow()
       .$onUpdate(() => new Date()),
+    deletedAt: timestamp("deletedAt", { mode: "date" }),
   },
-  (profile) => [index("profile_user_id_idx").on(profile.userId)],
+  (profile) => [index("profile_user_id_idx").on(profile.userId), index("profile_deleted_at_idx").on(profile.deletedAt)],
 );
 
 export const profilesRelations = relations(profiles, ({ one }) => ({

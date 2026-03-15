@@ -10,11 +10,19 @@ export async function getProfileLinks(profileId: string, userId: string) {
     return [];
   }
 
-  return db.select().from(links).where(eq(links.profileId, profileId)).orderBy(asc(links.position));
+  return db
+    .select()
+    .from(links)
+    .where(and(eq(links.profileId, profileId), isNull(links.deletedAt)))
+    .orderBy(asc(links.position));
 }
 
 export async function getLinkById(linkId: string, userId: string) {
-  const [link] = await db.select().from(links).where(eq(links.id, linkId)).limit(1);
+  const [link] = await db
+    .select()
+    .from(links)
+    .where(and(eq(links.id, linkId), isNull(links.deletedAt)))
+    .limit(1);
 
   if (!link) {
     return null;
@@ -36,6 +44,7 @@ export async function getActiveLinksForProfile(profileId: string, now = new Date
     .where(
       and(
         eq(links.profileId, profileId),
+        isNull(links.deletedAt),
         eq(links.published, true),
         or(isNull(links.startsAt), lte(links.startsAt, now)),
         or(isNull(links.endsAt), gt(links.endsAt, now)),

@@ -1,4 +1,4 @@
-import { Sidebar } from "@/components/dashboard/sidebar";
+import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { verifySession } from "@/lib/auth/dal";
 
 export default async function DashboardLayout({
@@ -9,12 +9,11 @@ export default async function DashboardLayout({
   const session = await verifySession();
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      <Sidebar
-        userName={session.user?.name ?? "Creator"}
-        userEmail={session.user?.email ?? "No email available"}
-      />
-      <main className="flex-1 p-6">{children}</main>
-    </div>
+    <DashboardShell
+      userName={session.user?.name ?? "Creator"}
+      userEmail={session.user?.email ?? "No email available"}
+    >
+      {children}
+    </DashboardShell>
   );
 }
